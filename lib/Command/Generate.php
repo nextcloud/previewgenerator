@@ -18,7 +18,6 @@ use OCA\PreviewGenerator\SizeHelper;
 use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\Folder;
-use OCP\Files\GenericFileException;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Files\StorageInvalidException;

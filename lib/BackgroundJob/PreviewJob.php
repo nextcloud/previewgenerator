@@ -11,8 +11,8 @@ namespace OCA\PreviewGenerator\BackgroundJob;
 
 use OCA\PreviewGenerator\Exceptions\EncryptionEnabledException;
 use OCA\PreviewGenerator\Service\ConfigService;
-use OCA\PreviewGenerator\Service\PreGenerateService;
 use OCA\PreviewGenerator\Service\JobStateService;
+use OCA\PreviewGenerator\Service\PreGenerateService;
 use OCA\PreviewGenerator\Support\PreviewLimiter\CountLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\ExecutionTimeLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\MultiLimiter;

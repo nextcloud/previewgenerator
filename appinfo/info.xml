@@ -27,7 +27,7 @@ The preview queue will be processed automatically by a background job if the sys
 	<bugs>https://github.com/nextcloud/previewgenerator/issues</bugs>
 	<repository type="git">https://github.com/nextcloud/previewgenerator.git</repository>
 	<dependencies>
-		<php min-version="8.2" max-version="8.5" />
+		<php min-version="8.2" max-version="8.6" />
 		<nextcloud min-version="33" max-version="36" />
 	</dependencies>
 	<background-jobs>

@@ -9,11 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\PreviewGenerator\Command;
 
+use OCA\PreviewGenerator\BackgroundJob\SeedJob;
 use OCA\PreviewGenerator\Exceptions\EncryptionEnabledException;
 use OCA\PreviewGenerator\Service\SeedService;
 use OCA\PreviewGenerator\Support\LoggerInterfaceToOutputAdapter;
 use OCP\BackgroundJob\IJobList;
-use OCA\PreviewGenerator\BackgroundJob\SeedJob;
 use OCP\IConfig;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
