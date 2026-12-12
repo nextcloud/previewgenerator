@@ -64,8 +64,11 @@ class SizeHelper {
 		 * Note that only powers of 4 matter but if users supply different
 		 * stuff it is their own fault and we just ignore it
 		 */
-		$getCustomSizes = function ($key) {
+		$getCustomSizes = function ($key, ?string $default = null) {
 			$raw = $this->config->getAppValue(Application::APP_ID, $key, null);
+			if ($raw === null) {
+				$raw = $default;
+			}
 			if ($raw === null) {
 				return null;
 			}
@@ -85,12 +88,18 @@ class SizeHelper {
 			return $values;
 		};
 
-		$squares = $getCustomSizes('squareSizes');
-		$fillWidthHeight = $getCustomSizes('fillWidthHeightSizes')
-			?? $getCustomSizes('squareUncroppedSizes');
+		$squares = $getCustomSizes('squareSizes', ConfigService::DEFAULT_SQUARE_SIZES);
+		// squareUncroppedSizes is the legacy name for fillWidthHeightSizes.
+		// It only applies when the admin configured it explicitly and did
+		// not configure fillWidthHeightSizes; otherwise the lean default wins.
+		$fillWidthHeight = $getCustomSizes('fillWidthHeightSizes');
+		if ($fillWidthHeight === null) {
+			$legacy = $getCustomSizes('squareUncroppedSizes');
+			$fillWidthHeight = $legacy ?? $getCustomSizes('fillWidthHeightSizes', ConfigService::DEFAULT_FILL_SIZES);
+		}
 		$coverWidthHeight = $getCustomSizes('coverWidthHeightSizes');
-		$widths = $getCustomSizes('widthSizes');
-		$heights = $getCustomSizes('heightSizes');
+		$widths = $getCustomSizes('widthSizes', ConfigService::DEFAULT_WIDTH_SIZES);
+		$heights = $getCustomSizes('heightSizes', ConfigService::DEFAULT_HEIGHT_SIZES);
 
 		if ($squares !== null) {
 			$sizes['square'] = array_intersect($sizes['square'], $squares);
@@ -126,31 +135,34 @@ class SizeHelper {
 	 * @return array{width: int, height: int, crop: bool}
 	 */
 	private function mergeSpecifications(array $sizes): array {
+		$quality = $this->configService->getJpegQuality();
 		return array_merge(
-			array_map(static function ($squareSize) {
-				return ['width' => $squareSize, 'height' => $squareSize, 'crop' => true];
+			array_map(static function ($squareSize) use ($quality) {
+				return ['width' => $squareSize, 'height' => $squareSize, 'crop' => true, 'quality' => $quality];
 			}, $sizes['square']),
-			array_map(static function ($size) {
+			array_map(static function ($size) use ($quality) {
 				return [
 					'width' => $size,
 					'height' => $size,
 					'crop' => false,
 					'mode' => IPreview::MODE_COVER,
+					'quality' => $quality,
 				];
 			}, $sizes['coverWidthHeight']),
-			array_map(static function ($size) {
+			array_map(static function ($size) use ($quality) {
 				return [
 					'width' => $size,
 					'height' => $size,
 					'crop' => false,
 					'mode' => IPreview::MODE_FILL,
+					'quality' => $quality,
 				];
 			}, $sizes['fillWidthHeight']),
-			array_map(static function ($heightSize) {
-				return ['width' => -1, 'height' => $heightSize, 'crop' => false];
+			array_map(static function ($heightSize) use ($quality) {
+				return ['width' => -1, 'height' => $heightSize, 'crop' => false, 'quality' => $quality];
 			}, $sizes['height']),
-			array_map(static function ($widthSize) {
-				return ['width' => $widthSize, 'height' => -1, 'crop' => false];
+			array_map(static function ($widthSize) use ($quality) {
+				return ['width' => $widthSize, 'height' => -1, 'crop' => false, 'quality' => $quality];
 			}, $sizes['width'])
 		);
 	}

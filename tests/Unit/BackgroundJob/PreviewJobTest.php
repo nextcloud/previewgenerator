@@ -11,6 +11,7 @@ namespace OCA\PreviewGenerator\Tests\Unit\BackgroundJob;
 
 use OCA\PreviewGenerator\BackgroundJob\PreviewJob;
 use OCA\PreviewGenerator\Service\ConfigService;
+use OCA\PreviewGenerator\Service\JobStateService;
 use OCA\PreviewGenerator\Service\PreGenerateService;
 use OCA\PreviewGenerator\Support\PreviewLimiter\MultiLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\PreviewLimiter;
@@ -27,6 +28,7 @@ class PreviewJobTest extends TestCase {
 	private PreGenerateService&MockObject $preGenerateService;
 	private LoggerInterface&MockObject $logger;
 	private ConfigService&MockObject $configService;
+	private JobStateService&MockObject $jobStateService;
 	private IJobList&MockObject $jobList;
 
 	protected function setUp(): void {
@@ -36,6 +38,7 @@ class PreviewJobTest extends TestCase {
 		$this->preGenerateService = $this->createMock(PreGenerateService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->configService = $this->createMock(ConfigService::class);
+		$this->jobStateService = $this->createMock(JobStateService::class);
 		$this->jobList = $this->createMock(IJobList::class);
 
 		$this->time->method('getTime')
@@ -48,11 +51,15 @@ class PreviewJobTest extends TestCase {
 			->method('getMaxBackgroundJobExecutionTime')
 			->willReturn(300);
 
+		$this->jobStateService->method('isPaused')
+			->willReturn(false);
+
 		$this->previewJob = new PreviewJob(
 			$this->time,
 			$this->preGenerateService,
 			$this->logger,
 			$this->configService,
+			$this->jobStateService,
 		);
 	}
 

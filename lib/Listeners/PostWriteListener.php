@@ -43,6 +43,16 @@ class PostWriteListener implements IEventListener {
 			return;
 		}
 
+		// Like Immich: only real files go into the queue. OS metadata files
+		// ('._*', Thumbs.db, desktop.ini) and hidden dotfiles never get
+		// previews; queueing them only fills the list with useless rows
+		// that the worker later has to skip (#667, #641).
+		$name = $node->getName();
+		if (str_starts_with($name, '._') || str_starts_with($name, '.')
+			|| $name === 'Thumbs.db' || $name === 'desktop.ini') {
+			return;
+		}
+
 		$qb = $this->connection->getQueryBuilder();
 		$qb->select('id')
 			->from('preview_generation')

@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\PreviewGenerator\Command;
 
 use OC\DB\Exceptions\DbalException;
-use OCA\Files_External\Service\GlobalStoragesService;
 use OCA\PreviewGenerator\Exceptions\EncryptionEnabledException;
 use OCA\PreviewGenerator\Model\WorkerConfig;
 use OCA\PreviewGenerator\Service\EncryptionService;
@@ -19,7 +18,6 @@ use OCA\PreviewGenerator\SizeHelper;
 use OCP\DB\Exception;
 use OCP\Files\File;
 use OCP\Files\Folder;
-use OCP\Files\GenericFileException;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Files\StorageInvalidException;
@@ -28,7 +26,6 @@ use OCP\IConfig;
 use OCP\IPreview;
 use OCP\IUser;
 use OCP\IUserManager;
-use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -43,7 +40,6 @@ class Generate extends Command {
 	/* @return array{width: int, height: int, crop: bool} */
 	protected array $specifications;
 
-	protected ?GlobalStoragesService $globalService;
 	protected IUserManager $userManager;
 	protected IRootFolder $rootFolder;
 	protected IPreview $previewGenerator;
@@ -70,11 +66,10 @@ class Generate extends Command {
 		$this->encryptionService = $encryptionService;
 		$this->sizeHelper = $sizeHelper;
 
-		try {
-			$this->globalService = $container->get(GlobalStoragesService::class);
-		} catch (ContainerExceptionInterface $e) {
-			$this->globalService = null;
-		}
+		// The $container argument is kept for constructor compatibility;
+		// mount applicability is now resolved from the mounted filesystem
+		// itself (see parseFolder), so no external service is needed.
+		unset($container);
 	}
 
 	protected function configure(): void {
@@ -178,14 +173,15 @@ class Generate extends Command {
 	}
 
 	private function executeDefault(InputInterface $input): int {
+		$exitCode = 0;
 		$inputPaths = $input->getOption('path');
 		if ($inputPaths) {
 			foreach ($inputPaths as $inputPath) {
 				$inputPath = '/' . trim($inputPath, '/');
 				[, $userId,] = explode('/', $inputPath, 3);
 				$user = $this->userManager->get($userId);
-				if ($user !== null) {
-					$this->generatePathPreviews($user, $inputPath);
+				if ($user !== null && !$this->generatePathPreviews($user, $inputPath)) {
+					$exitCode = 1;
 				}
 			}
 		} else {
@@ -204,58 +200,56 @@ class Generate extends Command {
 			}
 		}
 
-		return 0;
+		return $exitCode;
 	}
 
-	private function getNoPreviewMountPaths(IUser $user): array {
-		if ($this->globalService === null) {
-			return [];
-		}
-		$mountPaths = [];
-		$userId = $user->getUID();
-		$mounts = $this->globalService->getStorageForAllUsers();
-		foreach ($mounts as $mount) {
-			if (in_array($userId, $mount->getApplicableUsers())
-				&& $mount->getMountOptions()['previews'] === false
-			) {
-				$userFolder = $this->rootFolder->getUserFolder($userId)->getPath();
-				array_push($mountPaths, $userFolder . $mount->getMountPoint());
-			}
-		}
-		return $mountPaths;
-	}
-
-	private function generatePathPreviews(IUser $user, string $path): void {
-		\OC_Util::tearDownFS();
-		\OC_Util::setupFS($user->getUID());
+	/**
+	 * @return bool false if the path is not inside the files folder of the user or does not exist
+	 */
+	private function generatePathPreviews(IUser $user, string $path): bool {
+		$this->setupUserFileSystem($user);
 		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
 		try {
 			$relativePath = $userFolder->getRelativePath($path);
+			if ($relativePath === null) {
+				$this->output->writeln(sprintf(
+					'<error>Path %s is not inside the files folder of user %s</error>',
+					$path,
+					$user->getUID(),
+				));
+				return false;
+			}
+			$pathFolder = $userFolder->get($relativePath);
 		} catch (NotFoundException $e) {
-			$this->output->writeln('Path not found');
-			return;
+			$this->output->writeln(sprintf('<error>Path not found: %s</error>', $path));
+			return false;
 		}
-		$pathFolder = $userFolder->get($relativePath);
-		$noPreviewMountPaths = $this->getNoPreviewMountPaths($user);
-		$this->parseFolder($pathFolder, $noPreviewMountPaths);
+		$this->parseFolder($pathFolder);
+		return true;
 	}
 
 	private function generateUserPreviews(IUser $user): void {
-		\OC_Util::tearDownFS();
-		\OC_Util::setupFS($user->getUID());
+		$this->setupUserFileSystem($user);
 
 		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
-		$noPreviewMountPaths = $this->getNoPreviewMountPaths($user);
-		$this->parseFolder($userFolder, $noPreviewMountPaths);
+		$this->parseFolder($userFolder);
 	}
 
-	private function parseFolder(Folder $folder, array $noPreviewMountPaths): void {
+	protected function setupUserFileSystem(IUser $user): void {
+		\OC_Util::tearDownFS();
+		\OC_Util::setupFS($user->getUID());
+	}
+
+	private function parseFolder(Folder $folder): void {
 		try {
 			$folderPath = $folder->getPath();
+			$mount = $folder->getMountPoint();
+			$previewsDisabled = $mount !== null && !$mount->getOption('previews', true);
 
 			// Respect the '.nomedia' file. If present don't traverse the folder
-			// Same for external mounts with previews disabled
-			if ($folder->nodeExists('.nomedia') || in_array($folderPath, $noPreviewMountPaths)) {
+			// Same for external mounts with previews disabled (for the user directly,
+			// through a group, or for everyone: getMountPoint() already resolves it).
+			if ($previewsDisabled || $folder->nodeExists('.nomedia')) {
 				if ($this->workerConfig === null) {
 					$this->output->writeln('Skipping folder ' . $folderPath);
 				}
@@ -270,7 +264,7 @@ class Generate extends Command {
 
 			foreach ($nodes as $node) {
 				if ($node instanceof Folder) {
-					$this->parseFolder($node, $noPreviewMountPaths);
+					$this->parseFolder($node);
 				} elseif ($node instanceof File) {
 					$this->parseFile($node);
 				}
@@ -285,6 +279,15 @@ class Generate extends Command {
 
 	private function parseFile(File $file): void {
 		if (!$this->previewGenerator->isMimeSupported($file->getMimeType())) {
+			return;
+		}
+
+		// Skip OS metadata files (AppleDouble '._*', Windows 'Thumbs.db' /
+		// 'desktop.ini') and hidden dotfiles: they have no real image content
+		// and only fill the log with preview errors (#667, #641).
+		$name = $file->getName();
+		if (str_starts_with($name, '._') || str_starts_with($name, '.')
+			|| $name === 'Thumbs.db' || $name === 'desktop.ini') {
 			return;
 		}
 
@@ -308,17 +311,20 @@ class Generate extends Command {
 			$this->previewGenerator->generatePreviews($file, $this->specifications);
 		} catch (NotFoundException $e) {
 			// Maybe log that previews could not be generated?
-		} catch (\InvalidArgumentException|GenericFileException $e) {
-			$class = $e::class;
-			$error = $e->getMessage();
-			$this->output->writeln("<error>{$class}: {$error}</error>");
 		} catch (DbalException $e) {
 			// Since the introduction of the oc_previews table, preview duplication caused by
 			// duplicated specifications will cause a UniqueConstraintViolationException. We can
-			// simply ignore this exception here and carry on.
+			// simply ignore this exception here and carry on. This catch must stay
+			// before the generic \\Throwable catch below.
 			if ($e->getReason() !== Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw $e;
 			}
+		} catch (\Throwable $e) {
+			// One broken file must not abort the whole run (#641): report it
+			// and continue with the next file.
+			$class = $e::class;
+			$error = $e->getMessage();
+			$this->output->writeln("<error>{$class}: {$error} ({$file->getPath()})</error>");
 		}
 	}
 

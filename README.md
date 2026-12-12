@@ -36,6 +36,63 @@ requested before it is pre-generated it will still be shown.
 4. Add a (system) cron job for ` ./occ preview:pre-generate`
   * I run it every 10 minutes
 
+## Admin settings page
+
+Open **Settings → Administration → Preview generation** in the web UI.
+The page shows three live numbers plus the queued count and the progress
+of the last run:
+
+- **Have previews** – files that already have a preview.
+- **Still need previews** – files without a preview that are not queued yet.
+- **Getting previews now** – an estimate. It shows the files-per-second
+  rate of the last run while a worker finished within the last 2 minutes
+  and the queue is not empty.
+
+The page refreshes every few seconds. Admins can pause or resume the
+workers, queue previews for all files (optionally for one user), change
+the job limits and preview sizes, and delete all previews on the server:
+
+- **Delete all previews** (in the Danger zone section) removes the stored
+  preview files and their database entries, like `occ preview:cleanup`.
+  It pauses the workers first. Your original files are not deleted. New
+  previews are made on demand, or you fill the queue again.
+
+Pause is cooperative: running workers stop after the current file, and
+the background jobs do nothing while paused.
+
+For a step-by-step check of how fast the Photos app loads with and
+without ready previews, see [`docs/photos-speed-test.md`](docs/photos-speed-test.md).
+
+## Backfill for hundreds of thousands of files
+
+For a large existing file stock, fill the queue first and then drain it in
+bounded runs. Previews are then generated in the background instead of
+on demand during a request.
+
+```
+# Fill the queue for all users (or add one user id for a single user):
+./occ preview:seed
+# or run it later as a background job:
+./occ preview:seed --schedule
+
+# Drain the queue in bounded runs (repeat as needed):
+./occ preview:pre-generate --limit=5000 --max-seconds=240
+./occ preview:queue-stats
+```
+
+With `backgroundjobs_mode` set to `cron`, the built-in background jobs
+also drain the queue automatically in short bursts (see
+`ContinueJob`) and reschedule themselves while files remain. A failing
+file is logged and skipped; it does not stop the run.
+
+Recommended for a minimum preview set (files/photos/activity):
+
+```
+./occ config:app:set --value="64 256" previewgenerator squareSizes
+./occ config:app:set --value="256 4096" previewgenerator fillWidthHeightSizes
+./occ config:app:set --value="" previewgenerator widthSizes
+./occ config:app:set --value="" previewgenerator heightSizes
+```
 ## Known issues
 
 * The app does not work with encryption enabled
@@ -74,14 +131,21 @@ pass the desired worker count to the `--workers` option, for example, `--workers
 Use `<command> -vv` to get a more verbose output if you are interested to see which files are being
 processed.
 
-#### `preview:pre-generate`
+#### `preview:pre-generate [--limit=N] [--max-seconds=N]`
 
 Do the actual pre-generation. This means only for new or modified files (since the app was enabled
 or the last pre-generation was done). It is possible to run the command multiple times in parallel
-to speed up the generation of previews.
-
+to speed up the generation of previews. `--limit` caps the number of files in this run and
+`--max-seconds` caps the runtime; both are optional and useful for large backfills.
 Use `<command> -vv` to get a more verbose output if you are interested to see which files are being
 processed.
+
+#### `preview:seed [user_id] [--schedule]`
+
+Queue previews for all files (or only for the given user) without generating
+them now. Folders containing `.nomedia` and mounts with disabled previews
+are skipped. With `--schedule` the filling runs later as a background job.
+The admin settings page shows the seed progress.
 
 #### `preview:queue-stats`
 
@@ -131,6 +195,15 @@ unlimited.)
 Limits the count of previews to be generated in each execution of the preview background job. (A
 value of zero means unlimited.) Configure one, both or no limit (not recommended!). In case both
 limits are configured, the more restrictive one takes precedence.
+
+#### `occ config:app:set --value=200 --type=integer previewgenerator batch_size`
+Rows claimed per transaction when draining the queue (default 200, max 5000). Larger values
+reduce database round-trips on large backfills.
+
+#### `occ config:app:set --value=60 --type=integer previewgenerator jpeg_quality`
+JPEG quality for generated previews (1–100, default 60). Lower values make
+smaller preview files. Previews load faster and use less disk space. The
+preview image quality is a little lower than the original.
 
 ## FAQ
 

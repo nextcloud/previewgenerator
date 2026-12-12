@@ -11,10 +11,12 @@ namespace OCA\PreviewGenerator\BackgroundJob;
 
 use OCA\PreviewGenerator\Exceptions\EncryptionEnabledException;
 use OCA\PreviewGenerator\Service\ConfigService;
+use OCA\PreviewGenerator\Service\JobStateService;
 use OCA\PreviewGenerator\Service\PreGenerateService;
 use OCA\PreviewGenerator\Support\PreviewLimiter\CountLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\ExecutionTimeLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\MultiLimiter;
+use OCA\PreviewGenerator\Support\PreviewLimiter\PausedLimiter;
 use OCA\PreviewGenerator\Support\PreviewLimiter\PreviewLimiter;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\TimedJob;
@@ -28,12 +30,14 @@ class PreviewJob extends TimedJob {
 		private readonly PreGenerateService $preGenerateService,
 		private readonly LoggerInterface $logger,
 		private readonly ConfigService $configService,
+		private readonly JobStateService $jobState,
 	) {
 		parent::__construct($time);
 		$this->setInterval(5 * 60);
 		$this->setTimeSensitivity(self::TIME_SENSITIVE);
 
 		$limiters = [];
+		$limiters[] = new PausedLimiter($this->jobState, 10);
 
 		$maxPreviews = $this->configService->getMaxBackgroundJobPreviews();
 		if ($maxPreviews > 0) {
@@ -50,6 +54,7 @@ class PreviewJob extends TimedJob {
 
 	protected function run($argument) {
 		if ($this->configService->isBackgroundJobDisabled()
+			|| $this->jobState->isPaused()
 			|| !$this->configService->usesCronDaemon()) {
 			return;
 		}
