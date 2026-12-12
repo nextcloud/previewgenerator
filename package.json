@@ -1,0 +1,43 @@
+{
+	"name": "previewgenerator",
+	"version": "5.17.0",
+	"private": true,
+	"license": "AGPL-3.0-or-later",
+	"description": "Preview Generator admin settings UI",
+	"scripts": {
+		"build": "webpack --mode production --progress",
+		"dev": "webpack --mode development --progress",
+		"watch": "webpack --mode development --watch --progress"
+	},
+	"dependencies": {
+		"@nextcloud/axios": "^2.6.0",
+		"@nextcloud/dialogs": "^8.0.0",
+		"@nextcloud/l10n": "^3.1.0",
+		"@nextcloud/router": "^3.2.0",
+		"@nextcloud/vue": "^9.15.0",
+		"date-fns": "^4.2.1",
+		"vue": "^3.5.47"
+	},
+	"devDependencies": {
+		"@babel/core": "^8.1.5",
+		"@nextcloud/browserslist-config": "^3.0.1",
+		"@nextcloud/eslint-config": "^9.0.1",
+		"@nextcloud/webpack-vue-config": "^7.1.0",
+		"babel-loader": "^10.0.0",
+		"css-loader": "^7.1.5",
+		"node-polyfill-webpack-plugin": "4.1.0",
+		"sass": "^1.108.2",
+		"sass-loader": "^17.1.1",
+		"style-loader": "^4.0.0",
+		"vue-loader": "^17.4.2",
+		"webpack": "^5.113.0",
+		"webpack-cli": "^7.3.1"
+	},
+	"browserslist": [
+		"extends @nextcloud/browserslist-config"
+	],
+	"engines": {
+		"node": "^20.0.0",
+		"npm": "^10.0.0"
+	}
+}

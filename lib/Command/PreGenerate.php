@@ -15,6 +15,7 @@ use OCA\PreviewGenerator\Support\LoggerInterfaceToOutputAdapter;
 use OCP\IConfig;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class PreGenerate extends Command {
@@ -28,7 +29,9 @@ class PreGenerate extends Command {
 	protected function configure(): void {
 		$this
 			->setName('preview:pre-generate')
-			->setDescription('Pre-generate only images that have been added or changed since the last regular run');
+			->setDescription('Pre-generate only images that have been added or changed since the last regular run')
+			->addOption('limit', null, InputOption::VALUE_OPTIONAL, 'Maximum number of files in this run')
+			->addOption('max-seconds', null, InputOption::VALUE_OPTIONAL, 'Maximum runtime in seconds for this run');
 	}
 
 	protected function execute(InputInterface $input, OutputInterface $output): int {
@@ -39,7 +42,19 @@ class PreGenerate extends Command {
 		$this->preGenerateService->setLogger(new LoggerInterfaceToOutputAdapter($output));
 
 		try {
-			$this->preGenerateService->preGenerate();
+			$limit = $input->getOption('limit');
+			$maxSeconds = $input->getOption('max-seconds');
+			$stats = $this->preGenerateService->preGenerate(
+				$limit !== null ? (int)$limit : null,
+				$maxSeconds !== null ? (int)$maxSeconds : null,
+			);
+			$output->writeln(sprintf(
+				'Done: %d processed, %d generated, %d skipped, %d failed',
+				$stats['processed'],
+				$stats['generated'],
+				$stats['skipped'],
+				$stats['failed'],
+			));
 		} catch (EncryptionEnabledException $e) {
 			$output->writeln('<error>' . EncryptionEnabledException::DEFAULT_MESSAGE . '</error>');
 			return 1;

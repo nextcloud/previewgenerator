@@ -16,6 +16,8 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 class SizeHelperTest extends TestCase {
+	private const QUALITY = 60;
+
 	private SizeHelper $sizeHelper;
 
 	private IConfig|MockObject $config;
@@ -35,6 +37,8 @@ class SizeHelperTest extends TestCase {
 			->willReturn($maxW);
 		$this->configService->method('getPreviewMaxY')
 			->willReturn($maxH);
+		$this->configService->method('getJpegQuality')
+			->willReturn(self::QUALITY);
 	}
 
 	public static function provideGenerateSpecificationsData(): array {
@@ -49,7 +53,7 @@ class SizeHelperTest extends TestCase {
 					'widthSizes' => '',
 					'heightSizes' => '',
 				],
-				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill']],
+				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill', 'quality' => self::QUALITY]],
 			],
 			[
 				[
@@ -71,7 +75,7 @@ class SizeHelperTest extends TestCase {
 					'widthSizes' => '',
 					'heightSizes' => '',
 				],
-				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill']],
+				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill', 'quality' => self::QUALITY]],
 			],
 			[
 				[
@@ -82,7 +86,7 @@ class SizeHelperTest extends TestCase {
 					'widthSizes' => '',
 					'heightSizes' => '',
 				],
-				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill']],
+				[['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill', 'quality' => self::QUALITY]],
 			],
 			// No default value for coverWidthHeightSizes
 			[
@@ -96,6 +100,24 @@ class SizeHelperTest extends TestCase {
 				],
 				[],
 			],
+			// Lean defaults when nothing is configured (getAppValue returns the default argument)
+			[
+				[
+					'squareSizes' => '__DEFAULT__',
+					'squareUncroppedSizes' => '__DEFAULT__',
+					'fillWidthHeightSizes' => '__DEFAULT__',
+					'coverWidthHeightSizes' => '__DEFAULT__',
+					'widthSizes' => '__DEFAULT__',
+					'heightSizes' => '__DEFAULT__',
+				],
+				[
+					['width' => 64, 'height' => 64, 'crop' => true, 'quality' => self::QUALITY],
+					['width' => 256, 'height' => 256, 'crop' => true, 'quality' => self::QUALITY],
+					['width' => 256, 'height' => 256, 'crop' => false, 'mode' => 'fill', 'quality' => self::QUALITY],
+					['width' => 256, 'height' => -1, 'crop' => false, 'quality' => self::QUALITY],
+					['width' => -1, 'height' => 256, 'crop' => false, 'quality' => self::QUALITY],
+				],
+			],
 		];
 	}
 
@@ -104,10 +126,11 @@ class SizeHelperTest extends TestCase {
 		$this->mockMaxDimensions();
 
 		$this->config->method('getAppValue')
-			->willReturnCallback(function (string $appName, string $key, ?string $default) use ($config) {
+			->willReturnCallback(function (string $appName, string $key, $default = '') use ($config) {
 				$this->assertEquals($appName, 'previewgenerator');
 				$this->assertNull($default);
-				return $config[$key] ?? $default;
+				$value = $config[$key] ?? $default;
+				return $value === '__DEFAULT__' ? $default : $value;
 			});
 
 		$actualSpecs = $this->sizeHelper->generateSpecifications();

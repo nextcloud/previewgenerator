@@ -6,3 +6,7 @@
 /tests/coverage
 /build
 .DS_store
+
+# Frontend build output (built in CI / release)
+/js/
+/node_modules/

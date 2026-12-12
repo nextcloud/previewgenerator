@@ -13,9 +13,9 @@ The app does not replace on demand preview generation so if a preview is request
 The first time you install this app, before using a cron job, you properly want to generate all previews via:
 **occ preview:generate-all -vvv**
 
-The preview queue will be processed automatically by a background job if the system cron background job mode is configured in Nextcloud. Additionally, you may run **occ preview:pre-generate -vvv** to a process the queue of pending previews immediately.]]>
+The preview queue will be processed automatically by a background job if the system cron background job mode is configured in Nextcloud. Additionally, you may run **occ preview:seed** fills the queue with all previewable files first; **occ preview:pre-generate --limit=5000 --max-seconds=600** then drains it in slices. The admin settings page (Preview Generator) shows queue size, speed and ETA and can pause/resume or start a seed.]]>
 	</description>
-	<version>5.16.0-dev.1</version>
+	<version>5.17.0-dev.1</version>
 	<licence>agpl</licence>
 	<author>Richard Steinmetz</author>
 	<namespace>PreviewGenerator</namespace>
@@ -28,14 +28,21 @@ The preview queue will be processed automatically by a background job if the sys
 	<repository type="git">https://github.com/nextcloud/previewgenerator.git</repository>
 	<dependencies>
 		<php min-version="8.2" max-version="8.5" />
-		<nextcloud min-version="33" max-version="35" />
+		<nextcloud min-version="33" max-version="36" />
 	</dependencies>
 	<background-jobs>
 		<job>OCA\PreviewGenerator\BackgroundJob\PreviewJob</job>
+		<job>OCA\PreviewGenerator\BackgroundJob\SeedJob</job>
+		<job>OCA\PreviewGenerator\BackgroundJob\ContinueJob</job>
 	</background-jobs>
 	<commands>
 		<command>OCA\PreviewGenerator\Command\Generate</command>
 		<command>OCA\PreviewGenerator\Command\PreGenerate</command>
 		<command>OCA\PreviewGenerator\Command\QueueStats</command>
+		<command>OCA\PreviewGenerator\Command\Seed</command>
 	</commands>
+	<settings>
+		<admin>OCA\PreviewGenerator\Settings\AdminSettings</admin>
+		<admin-section>OCA\PreviewGenerator\Settings\AdminSection</admin-section>
+	</settings>
 </info>

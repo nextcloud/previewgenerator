@@ -4,6 +4,39 @@
 -->
 # Changelog
 
+## 5.17.0-dev.1
+### Fixed
+- `preview:generate-all --path` now reports a bad path instead of crashing
+  with an unhandled exception, and continues with the remaining paths (#704).
+- `preview:generate-all` and `preview:seed` skip mounts with
+  `previews=false` for groups and everyone, not only direct user mounts (#702).
+- The background jobs check `job_disabled` on every run, including
+  `cron.php` runs (#676).
+- OS metadata files (`._*`, dotfiles, `Thumbs.db`, `desktop.ini`) are skipped
+  instead of filling the log with preview errors (#667).
+- A single broken file no longer aborts a whole `generate-all` run (#641).
+- Undefined `previews` array key when a mount has no such option (#465).
+
+### Added
+- Admin settings page under Settings → Administration → Preview generation:
+  queue status, progress and estimated remaining time, pause/resume,
+  queue-all action (seed), and forms for the job limits and preview sizes.
+- `preview:seed [user_id] [--schedule]` command and SeedJob to fill the
+  preview queue for one user or all users without generating previews now.
+  Folders with `.nomedia` and mounts with disabled previews are skipped.
+- `preview:pre-generate --limit=N --max-seconds=N` options to run a bounded
+  number of files or a bounded runtime per run, for large backfills.
+- Batched queue processing (default 200, max 5000 rows per transaction,
+  configurable via `batch_size`), grouped by user so the filesystem is set
+  up once per user per batch. A failing file is logged and skipped instead
+  of aborting the whole run.
+- ContinueJob that keeps draining a large queue in short bursts and
+  reschedules itself while work remains, plus a cooperative pause flag
+  (`job_paused`) checked by all workers.
+- Database indexes on `preview_generation(uid, file_id)` and `queued_at`
+  for the batched queue queries.
+- Support for Nextcloud 36.
+
 ## 5.15.0 - 2026-09-20
 ### Added
 - Add support for Nextcloud 35
