@@ -10,7 +10,6 @@ declare(strict_types=1);
 namespace OCA\PreviewGenerator\Command;
 
 use OC\DB\Exceptions\DbalException;
-use OCA\Files_External\Service\GlobalStoragesService;
 use OCA\PreviewGenerator\Exceptions\EncryptionEnabledException;
 use OCA\PreviewGenerator\Model\WorkerConfig;
 use OCA\PreviewGenerator\Service\EncryptionService;
@@ -28,8 +27,6 @@ use OCP\IConfig;
 use OCP\IPreview;
 use OCP\IUser;
 use OCP\IUserManager;
-use Psr\Container\ContainerExceptionInterface;
-use Psr\Container\ContainerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -43,7 +40,6 @@ class Generate extends Command {
 	/* @return array{width: int, height: int, crop: bool} */
 	protected array $specifications;
 
-	protected ?GlobalStoragesService $globalService;
 	protected IUserManager $userManager;
 	protected IRootFolder $rootFolder;
 	protected IPreview $previewGenerator;
@@ -59,7 +55,6 @@ class Generate extends Command {
 		IPreview $previewGenerator,
 		IConfig $config,
 		EncryptionService $encryptionService,
-		ContainerInterface $container,
 		SizeHelper $sizeHelper) {
 		parent::__construct();
 
@@ -69,12 +64,6 @@ class Generate extends Command {
 		$this->config = $config;
 		$this->encryptionService = $encryptionService;
 		$this->sizeHelper = $sizeHelper;
-
-		try {
-			$this->globalService = $container->get(GlobalStoragesService::class);
-		} catch (ContainerExceptionInterface $e) {
-			$this->globalService = null;
-		}
 	}
 
 	protected function configure(): void {
@@ -207,24 +196,6 @@ class Generate extends Command {
 		return 0;
 	}
 
-	private function getNoPreviewMountPaths(IUser $user): array {
-		if ($this->globalService === null) {
-			return [];
-		}
-		$mountPaths = [];
-		$userId = $user->getUID();
-		$mounts = $this->globalService->getStorageForAllUsers();
-		foreach ($mounts as $mount) {
-			if (in_array($userId, $mount->getApplicableUsers())
-				&& $mount->getMountOptions()['previews'] === false
-			) {
-				$userFolder = $this->rootFolder->getUserFolder($userId)->getPath();
-				array_push($mountPaths, $userFolder . $mount->getMountPoint());
-			}
-		}
-		return $mountPaths;
-	}
-
 	private function generatePathPreviews(IUser $user, string $path): void {
 		\OC_Util::tearDownFS();
 		\OC_Util::setupFS($user->getUID());
@@ -236,8 +207,7 @@ class Generate extends Command {
 			return;
 		}
 		$pathFolder = $userFolder->get($relativePath);
-		$noPreviewMountPaths = $this->getNoPreviewMountPaths($user);
-		$this->parseFolder($pathFolder, $noPreviewMountPaths);
+		$this->parseFolder($pathFolder);
 	}
 
 	private function generateUserPreviews(IUser $user): void {
@@ -245,17 +215,18 @@ class Generate extends Command {
 		\OC_Util::setupFS($user->getUID());
 
 		$userFolder = $this->rootFolder->getUserFolder($user->getUID());
-		$noPreviewMountPaths = $this->getNoPreviewMountPaths($user);
-		$this->parseFolder($userFolder, $noPreviewMountPaths);
+		$this->parseFolder($userFolder);
 	}
 
-	private function parseFolder(Folder $folder, array $noPreviewMountPaths): void {
+	private function parseFolder(Folder $folder): void {
 		try {
 			$folderPath = $folder->getPath();
+			$mount = $folder->getMountPoint();
+			$previewsDisabled = $mount !== null && !$mount->getOption('previews', true);
 
 			// Respect the '.nomedia' file. If present don't traverse the folder
 			// Same for external mounts with previews disabled
-			if ($folder->nodeExists('.nomedia') || in_array($folderPath, $noPreviewMountPaths)) {
+			if ($previewsDisabled || $folder->nodeExists('.nomedia')) {
 				if ($this->workerConfig === null) {
 					$this->output->writeln('Skipping folder ' . $folderPath);
 				}
@@ -270,7 +241,7 @@ class Generate extends Command {
 
 			foreach ($nodes as $node) {
 				if ($node instanceof Folder) {
-					$this->parseFolder($node, $noPreviewMountPaths);
+					$this->parseFolder($node);
 				} elseif ($node instanceof File) {
 					$this->parseFile($node);
 				}
